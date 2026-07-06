@@ -205,6 +205,7 @@ app.get('/callback', async (req, res) => {
       payment_method_types: ['card'],
       mode:                 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
+      allow_promotion_codes: true,
       metadata: {
         discord_id:       discordUser.id,
         discord_username: discordUser.username,
