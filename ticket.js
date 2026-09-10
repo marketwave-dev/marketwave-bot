@@ -120,10 +120,16 @@ async function handleOpenTicket(interaction) {
   const tickets = loadTickets();
   const existing = Object.values(tickets).find((t) => t.userId === member.id && !t.closed);
   if (existing) {
-    return interaction.reply({
-      content: `You already have an open ticket: <#${existing.channelId}>`,
-      ephemeral: true,
-    });
+    const stillExists = await interaction.guild.channels.fetch(existing.channelId).catch(() => null);
+    if (stillExists) {
+      return interaction.reply({
+        content: `You already have an open ticket: <#${existing.channelId}>`,
+        ephemeral: true,
+      });
+    }
+    // Channel was deleted manually — clear the stale record and let them open a new one
+    tickets[existing.channelId].closed = true;
+    saveTickets(tickets);
   }
 
   await interaction.deferReply({ ephemeral: true });
@@ -179,8 +185,8 @@ async function handleOpenTicket(interaction) {
   const embed = new EmbedBuilder()
     .setTitle('🎫 Support Ticket')
     .setDescription(
-      `Hi ${member}, thanks for reaching out — an admin will be with you shortly.\n\n` +
-      `This ticket closes automatically **24 hours** after it was opened.`
+      `Hi ${member} 👋 How can we help you?\n\n` +
+      `An admin will be with you shortly. This ticket closes automatically **24 hours** after it was opened, or you can close it early with the button below.`
     )
     .setColor(0x00c8f0);
 
