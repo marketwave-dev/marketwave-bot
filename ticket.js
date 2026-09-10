@@ -57,10 +57,19 @@ function setupTicketSystem(client) {
   client.on('interactionCreate', async (interaction) => {
     if (!interaction.isButton()) return;
 
-    if (interaction.customId === 'open_ticket') {
-      await handleOpenTicket(interaction);
-    } else if (interaction.customId.startsWith('close_ticket_')) {
-      await handleCloseTicket(interaction);
+    try {
+      if (interaction.customId === 'open_ticket') {
+        await handleOpenTicket(interaction);
+      } else if (interaction.customId.startsWith('close_ticket_')) {
+        await handleCloseTicket(interaction);
+      }
+    } catch (err) {
+      console.error('Ticket interaction failed:', err.message);
+      if (interaction.deferred || interaction.replied) {
+        await interaction.editReply('⚠️ Something went wrong opening your ticket. Please try again or contact an admin directly.').catch(() => {});
+      } else {
+        await interaction.reply({ content: '⚠️ Something went wrong opening your ticket.', ephemeral: true }).catch(() => {});
+      }
     }
   });
 
@@ -130,6 +139,15 @@ async function handleOpenTicket(interaction) {
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.SendMessages,
         PermissionFlagsBits.ReadMessageHistory,
+      ],
+    },
+    {
+      id: interaction.client.user.id,
+      allow: [
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+        PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.ManageChannels,
       ],
     },
   ];
