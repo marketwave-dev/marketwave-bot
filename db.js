@@ -2,15 +2,23 @@
  * db.js — Simple JSON file database
  * Stores Discord ID ↔ Stripe customer ID mapping + member records
  * Can be swapped for a real DB later without changing anything else
+ *
+ * NOTE: DB_PATH now points at the Render persistent disk (/var/data)
+ * instead of the app folder, so data survives deploys/restarts.
+ * Falls back to the local app folder if DB_DIR isn't set (e.g. local dev).
  */
 
 const fs   = require('fs');
 const path = require('path');
 
-const DB_PATH = path.join(__dirname, 'members.json');
+const DB_DIR  = process.env.DB_DIR || __dirname;
+const DB_PATH = path.join(DB_DIR, 'members.json');
 
 // Initialize DB file if it doesn't exist
 function init() {
+  if (!fs.existsSync(DB_DIR)) {
+    fs.mkdirSync(DB_DIR, { recursive: true });
+  }
   if (!fs.existsSync(DB_PATH)) {
     fs.writeFileSync(DB_PATH, JSON.stringify({ members: {}, discordToStripe: {} }, null, 2));
   }
