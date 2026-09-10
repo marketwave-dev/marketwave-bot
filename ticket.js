@@ -145,6 +145,7 @@ async function handleOpenTicket(interaction) {
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.SendMessages,
         PermissionFlagsBits.ReadMessageHistory,
+        PermissionFlagsBits.EmbedLinks,
       ],
     },
     {
@@ -154,6 +155,7 @@ async function handleOpenTicket(interaction) {
         PermissionFlagsBits.SendMessages,
         PermissionFlagsBits.ReadMessageHistory,
         PermissionFlagsBits.ManageChannels,
+        PermissionFlagsBits.EmbedLinks,
       ],
     },
   ];
