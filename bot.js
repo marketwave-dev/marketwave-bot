@@ -14,6 +14,7 @@ require('dotenv').config();
 const { Client, GatewayIntentBits, Partials } = require('discord.js');
 const { getRoleId, getFreeRoleId, getAllPaidRoleIds, validateRoles } = require('./roles');
 const db = require('./db');
+const { setupTicketSystem } = require('./ticket');
 
 const client = new Client({
   intents: [
@@ -30,6 +31,7 @@ const GUILD_ID = process.env.DISCORD_GUILD_ID;
 client.once('ready', () => {
   console.log(`✅ Discord bot online: ${client.user.tag}`);
   validateRoles();
+  setupTicketSystem(client);
 });
 
 // ── New member joins server → give Free role + any pending paid role ──
