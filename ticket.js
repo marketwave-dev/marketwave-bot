@@ -68,6 +68,19 @@ const isAdmin = (member) =>
  */
 function setupTicketSystem(client) {
   client.on('interactionCreate', async (interaction) => {
+    try {
+      await routeInteraction(interaction);
+    } catch (err) {
+      console.error('Ticket interaction failed:', err.message);
+      if (interaction.deferred || interaction.replied) {
+        await interaction.editReply({ content: '⚠️ Something went wrong. Please try again or contact an admin directly.', components: [] }).catch(() => {});
+      } else {
+        await interaction.reply({ content: '⚠️ Something went wrong.', ephemeral: true }).catch(() => {});
+      }
+    }
+  });
+
+  async function routeInteraction(interaction) {
     // Paged Elite picker (from `!pull` with no args)
     if (interaction.isStringSelectMenu() && interaction.customId.startsWith('pull_select_')) {
       return handlePullSelect(interaction);
@@ -75,7 +88,8 @@ function setupTicketSystem(client) {
     if (interaction.isButton() && interaction.customId.startsWith('pull_page_')) {
       if (!isAdmin(interaction.member)) return interaction.reply({ content: '🚫 Admins only.', ephemeral: true });
       const page = parseInt(interaction.customId.replace('pull_page_', ''), 10) || 0;
-      return interaction.update(await buildElitePage(interaction.guild, page));
+      await interaction.deferUpdate(); // member fetch can take >3s
+      return interaction.editReply(await buildElitePage(interaction.guild, page));
     }
     if (!interaction.isButton()) return;
 
@@ -84,7 +98,7 @@ function setupTicketSystem(client) {
     } else if (interaction.customId.startsWith('close_ticket_')) {
       await handleCloseTicket(interaction);
     }
-  });
+  }
 
   client.on('messageCreate', async (message) => {
     if (message.author.bot || !message.guild) return;
@@ -147,6 +161,11 @@ async function createTicketChannel(guild, member, { openedBy = null, reason = ''
     { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
     { id: member.id, allow: perms },
   ];
+  // The bot itself must be able to see, post in and later delete the channel
+  overwrites.push({
+    id: guild.members.me.id,
+    allow: [...perms, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.EmbedLinks],
+  });
   if (ADMIN_ROLE_ID) overwrites.push({ id: ADMIN_ROLE_ID, allow: perms });
   if (openedBy && openedBy.id !== member.id) overwrites.push({ id: openedBy.id, allow: perms });
 
@@ -199,14 +218,33 @@ function findOpenTicket(userId) {
   return Object.values(loadTickets()).find((t) => t.userId === userId && !t.closed);
 }
 
+/** Like findOpenTicket, but clears the record if its channel was deleted manually. */
+async function findLiveOpenTicket(guild, userId) {
+  const t = findOpenTicket(userId);
+  if (!t) return null;
+  const ch = await guild.channels.fetch(t.channelId).catch(() => null);
+  if (ch) return t;
+  const tickets = loadTickets();
+  if (tickets[t.channelId]) {
+    tickets[t.channelId].closed = true;
+    saveTickets(tickets);
+  }
+  return null;
+}
+
 async function handleOpenTicket(interaction) {
   const member = interaction.member;
+
+  if (isAdmin(member)) {
+    await interaction.deferReply({ ephemeral: true });
+    return interaction.editReply(await buildElitePage(interaction.guild, 0));
+  }
 
   if (!isElite(member)) {
     return interaction.reply({ content: '🚫 Support tickets are for Elite members only.', ephemeral: true });
   }
 
-  const existing = findOpenTicket(member.id);
+  const existing = await findLiveOpenTicket(interaction.guild, member.id);
   if (existing) {
     return interaction.reply({ content: `You already have an open ticket: <#${existing.channelId}>`, ephemeral: true });
   }
@@ -233,7 +271,7 @@ async function handlePull(message) {
 
   if (!isElite(target)) return message.reply(`🚫 ${target.user.tag} is not an Elite member.`);
 
-  const existing = findOpenTicket(target.id);
+  const existing = await findLiveOpenTicket(message.guild, target.id);
   if (existing) return message.reply(`ℹ️ ${target.user.tag} already has an open session: <#${existing.channelId}>`);
 
   const reason = args.slice(1).join(' ').slice(0, 500);
@@ -287,7 +325,7 @@ async function handlePullSelect(interaction) {
   if (!target || !isElite(target)) {
     return interaction.reply({ content: '🚫 That member is no longer Elite.', ephemeral: true });
   }
-  const existing = findOpenTicket(target.id);
+  const existing = await findLiveOpenTicket(interaction.guild, target.id);
   if (existing) {
     return interaction.reply({ content: `ℹ️ ${target.user.tag} already has an open session: <#${existing.channelId}>`, ephemeral: true });
   }
